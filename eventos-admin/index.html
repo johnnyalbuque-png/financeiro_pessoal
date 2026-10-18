@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de Eventos</title>
+<link rel="icon" id="favicon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<style>
+  :root {
+    --primary: #5b3fd1;
+    --primary-contrast: #ffffff;
+    --primary-soft: rgba(91, 63, 209, .10);
+    --sidebar-bg: #1c1a2b;
+    --sidebar-fg: #c9c6dc;
+    --sidebar-hover: rgba(255, 255, 255, .06);
+    --bg: #f5f5f8;
+    --surface: #ffffff;
+    --border: #e4e4ec;
+    --text: #1d1b29;
+    --muted: #6b6880;
+    --danger: #d64545;
+    --success: #1f9d61;
+    --warning: #c98a12;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(20, 18, 40, .06), 0 1px 8px rgba(20, 18, 40, .04);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px; color: var(--text); background: var(--bg);
+  }
+  a { color: var(--primary); }
+  svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .hidden { display: none !important; }
+
+  /* ---------- Botões / formulários ---------- */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); padding: 8px 14px; border-radius: 8px;
+    font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: #cfcfdb; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-contrast); }
+  .btn-primary:hover { filter: brightness(1.07); border-color: var(--primary); }
+  .btn-danger { color: var(--danger); }
+  .btn-icon { padding: 6px; }
+  .btn-sm { padding: 5px 10px; font-size: 13px; }
+  label { display: block; font-weight: 500; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; font: inherit; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+  .field { margin-bottom: 14px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .grid { display: grid; gap: 0 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+
+  /* ---------- Login ---------- */
+  #login { min-height: 100%; display: grid; place-items: center; padding: 16px; }
+  .login-card { width: 100%; max-width: 380px; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 32px; }
+  .login-card .brand { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 24px; text-align: center; }
+  .login-card .brand img { max-height: 64px; max-width: 200px; }
+  .login-card h1 { font-size: 18px; margin: 0; }
+  .login-card .btn { width: 100%; justify-content: center; padding: 10px; }
+  .msg-erro { color: var(--danger); font-size: 13px; margin-bottom: 12px; }
+
+  /* ---------- Shell ---------- */
+  #app { display: flex; min-height: 100%; }
+  .sidebar {
+    width: 240px; flex: none; background: var(--sidebar-bg); color: var(--sidebar-fg);
+    display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh;
+  }
+  .sidebar .brand { display: flex; align-items: center; gap: 10px; padding: 20px 18px; color: #fff; font-weight: 600; }
+  .sidebar .brand img { max-height: 32px; max-width: 120px; }
+  .sidebar .brand .mark { width: 32px; height: 32px; border-radius: 8px; background: var(--primary); color: var(--primary-contrast); display: grid; place-items: center; font-weight: 700; }
+  .sidebar nav { flex: 1; padding: 8px 10px; overflow-y: auto; }
+  .sidebar .sec { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .5; padding: 14px 10px 6px; }
+  .sidebar nav a {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px;
+    color: var(--sidebar-fg); text-decoration: none; margin-bottom: 2px;
+  }
+  .sidebar nav a:hover { background: var(--sidebar-hover); color: #fff; }
+  .sidebar nav a.active { background: var(--primary); color: var(--primary-contrast); }
+  .sidebar .user { border-top: 1px solid rgba(255, 255, 255, .08); padding: 14px 18px; font-size: 13px; }
+  .sidebar .user .email { color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar .user .papel { opacity: .6; text-transform: capitalize; margin-bottom: 8px; }
+  .sidebar .user button { background: none; border: 0; color: var(--sidebar-fg); padding: 0; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font: inherit; }
+  .sidebar .user button:hover { color: #fff; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 16px 28px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .topbar h2 { margin: 0; font-size: 18px; flex: 1; }
+  .menu-btn { display: none; }
+  .content { padding: 24px 28px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-body { padding: 20px; }
+  .card-title { font-weight: 600; margin: 0 0 16px; font-size: 15px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+  .toolbar .spacer { flex: 1; }
+
+  /* ---------- Métricas ---------- */
+  .metrics { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 20px; }
+  .metric { display: flex; gap: 14px; align-items: center; padding: 18px; }
+  .metric .ico { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); }
+  .metric .ico svg.i { width: 22px; height: 22px; }
+  .metric .val { font-size: 24px; font-weight: 700; line-height: 1.1; }
+  .metric .lbl { color: var(--muted); font-size: 13px; }
+  .metric .sub { color: var(--muted); font-size: 12px; }
+  .chart-wrap { position: relative; height: 300px; }
+
+  /* ---------- Tabela ---------- */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; background: #fafafc; }
+  tr:last-child td { border-bottom: 0; }
+  td.actions { text-align: right; }
+  td.actions .btn { margin-left: 4px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 500; background: #eeeef3; color: var(--muted); }
+  .badge.ok { background: rgba(31, 157, 97, .12); color: var(--success); }
+  .badge.warn { background: rgba(201, 138, 18, .12); color: var(--warning); }
+  .badge.prim { background: var(--primary-soft); color: var(--primary); }
+
+  /* ---------- Marca ---------- */
+  .logo-box { display: flex; align-items: center; gap: 16px; }
+  .logo-preview { width: 160px; height: 80px; border: 1px dashed var(--border); border-radius: 8px; display: grid; place-items: center; background: #fafafc; color: var(--muted); font-size: 12px; overflow: hidden; }
+  .logo-preview img { max-width: 100%; max-height: 100%; }
+  .color-row { display: flex; gap: 8px; }
+  .color-row input[type=color] { width: 48px; padding: 2px; height: 38px; flex: none; }
+
+  /* ---------- Modal / Toast ---------- */
+  .modal-bg { position: fixed; inset: 0; background: rgba(20, 18, 40, .45); display: grid; place-items: center; padding: 16px; z-index: 50; }
+  .modal { width: 100%; max-width: 560px; max-height: calc(100vh - 32px); overflow-y: auto; background: var(--surface); border-radius: 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, .2); }
+  .modal header { display: flex; align-items: center; padding: 18px 22px; border-bottom: 1px solid var(--border); }
+  .modal header h3 { margin: 0; font-size: 16px; flex: 1; }
+  .modal .body { padding: 20px 22px; }
+  .modal footer { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--border); }
+  #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
+  .toast { background: var(--text); color: #fff; padding: 10px 14px; border-radius: 8px; box-shadow: var(--shadow); max-width: 360px; }
+  .toast.err { background: var(--danger); }
+
+  @media (max-width: 860px) {
+    .sidebar { position: fixed; left: 0; z-index: 40; transform: translateX(-100%); transition: transform .2s; }
+    body.menu-open .sidebar { transform: none; }
+    body.menu-open::after { content: ""; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 30; }
+    .menu-btn { display: inline-flex; }
+    .topbar, .content { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login" class="hidden">
+  <form class="login-card" id="login-form">
+    <div class="brand" data-brand-block></div>
+    <div class="msg-erro hidden" id="login-erro"></div>
+    <div class="field">
+      <label for="login-email">E-mail</label>
+      <input id="login-email" type="email" autocomplete="username" required>
+    </div>
+    <div class="field">
+      <label for="login-senha">Senha</label>
+      <input id="login-senha" type="password" autocomplete="current-password" required>
+    </div>
+    <button class="btn btn-primary" type="submit">Entrar</button>
+  </form>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app" class="hidden">
+  <aside class="sidebar">
+    <div class="brand" data-brand-side></div>
+    <nav id="nav"></nav>
+    <div class="user">
+      <div class="email" id="user-email"></div>
+      <div class="papel" id="user-papel"></div>
+      <button id="btn-sair" type="button"><svg class="i"><use href="#i-logout"/></svg>Sair</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-icon menu-btn" id="menu-btn" type="button" aria-label="Menu"><svg class="i"><use href="#i-menu"/></svg></button>
+      <h2 id="page-title"></h2>
+      <div id="page-actions"></div>
+    </header>
+    <div class="content" id="view"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<!-- Ícones (estilo Feather/Lucide, desenhados inline) -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A5.7 5.7 0 0 0 22 9.7C22 5.4 17.5 2 12 2z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="i-user-check" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="m17 11 2 2 4-4"/></symbol>
+  <symbol id="i-user-x" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="m18 8 5 5M23 8l-5 5"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/></symbol>
+  <symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 13 17 22l-5-3-5 3 1.5-9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+</svg>
+
+<script>
+'use strict';
+
+// =====================================================================
+// Infra
+// =====================================================================
+const CFG = window.APP_CONFIG || {};
+if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY || CFG.SUPABASE_URL.includes('SEU-PROJETO')) {
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui">Configuração ausente: crie <code>config.js</code> a partir de <code>config.example.js</code>.</div>';
+  throw new Error('APP_CONFIG ausente');
+}
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+
+const state = { session: null, perfil: null, marca: null, eventos: [], chart: null };
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (name) => `<svg class="i"><use href="#i-${name}"/></svg>`;
+const isAdmin = () => state.perfil?.papel === 'admin';
+const fmtNum = (n) => Number(n || 0).toLocaleString('pt-BR');
+// Datas "YYYY-MM-DD" do Postgres: formatar sem passar por Date para não deslocar fuso
+const fmtData = (d) => (d ? d.split('-').reverse().join('/') : '');
+
+function toast(msg, erro = false) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (erro ? ' err' : '');
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), erro ? 6000 : 3000);
+}
+
+function erroMsg(error) {
+  const m = error?.message || String(error);
+  if (/duplicate key.*slug/i.test(m)) return 'Já existe um evento com esse slug.';
+  if (/violates foreign key.*inscricoes/i.test(m)) return 'Este evento tem inscrições e não pode ser excluído.';
+  if (/row-level security/i.test(m)) return 'Sem permissão para esta ação.';
+  if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha inválidos.';
+  return m;
+}
+
+// Modal genérico. onSubmit recebe o <form>; retornar false mantém aberto.
+function modal({ titulo, corpo, botao = 'Salvar', onSubmit, perigo = false }) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `
+    <form class="modal" novalidate>
+      <header><h3>${esc(titulo)}</h3><button type="button" class="btn btn-icon" data-close aria-label="Fechar">${icon('x')}</button></header>
+      <div class="body">${corpo}</div>
+      <footer>
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button type="submit" class="btn ${perigo ? 'btn-danger' : 'btn-primary'}">${esc(botao)}</button>
+      </footer>
+    </form>`;
+  const fechar = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) fechar(); });
+  const form = $('form', bg);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!form.checkValidity()) { form.reportValidity(); return; }
+    const btn = $('button[type=submit]', form);
+    btn.disabled = true;
+    try {
+      if ((await onSubmit(form)) !== false) fechar();
+    } catch (err) {
+      toast(erroMsg(err), true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  document.body.appendChild(bg);
+  $('input, select, textarea', form)?.focus();
+  return form;
+}
+
+const confirmar = (titulo, texto, botao = 'Excluir') =>
+  new Promise((resolve) => {
+    let ok = false;
+    const form = modal({ titulo, corpo: `<p style="margin:0">${texto}</p>`, botao, perigo: true, onSubmit: () => { ok = true; } });
+    new MutationObserver((_, obs) => { if (!form.isConnected) { obs.disconnect(); resolve(ok); } })
+      .observe(document.body, { childList: true });
+  });
+
+// =====================================================================
+// Marca / tema
+// =====================================================================
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function contraste(hex) {
+  const [r, g, b] = hexToRgb(hex).map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return L > 0.4 ? '#1d1b29' : '#ffffff';
+}
+
+function aplicarMarca(m) {
+  const cor = /^#[0-9a-f]{6}$/i.test(m?.cor_primaria || '') ? m.cor_primaria : '#5b3fd1';
+  const root = document.documentElement.style;
+  root.setProperty('--primary', cor);
+  root.setProperty('--primary-contrast', contraste(cor));
+  root.setProperty('--primary-soft', `rgba(${hexToRgb(cor).join(',')}, .12)`);
+  const nome = m?.nome || 'Painel de Eventos';
+  document.title = nome + ' · Admin';
+  if (m?.logo_url) $('#favicon').href = m.logo_url;
+
+  const inicial = esc(nome.trim().charAt(0).toUpperCase() || 'E');
+  $('[data-brand-block]').innerHTML = m?.logo_url
+    ? `<img src="${esc(m.logo_url)}" alt=""><h1>${esc(nome)}</h1>`
+    : `<div class="mark" style="width:48px;height:48px;border-radius:12px;background:var(--primary);color:var(--primary-contrast);display:grid;place-items:center;font-size:22px;font-weight:700">${inicial}</div><h1>${esc(nome)}</h1>`;
+  $('[data-brand-side]').innerHTML = m?.logo_url
+    ? `<img src="${esc(m.logo_url)}" alt="${esc(nome)}">`
+    : `<span class="mark">${inicial}</span><span>${esc(nome)}</span>`;
+}
+
+async function carregarMarca() {
+  const { data, error } = await sb.from('marca').select('*').eq('id', 1).maybeSingle();
+  if (error) console.error(error);
+  state.marca = data || {};
+  aplicarMarca(state.marca);
+}
+
+// =====================================================================
+// Auth
+// =====================================================================
+async function entrar(e) {
+  e.preventDefault();
+  const erroEl = $('#login-erro');
+  erroEl.classList.add('hidden');
+  const btn = $('#login-form button');
+  btn.disabled = true;
+  const { error } = await sb.auth.signInWithPassword({ email: $('#login-email').value.trim(), password: $('#login-senha').value });
+  btn.disabled = false;
+  if (error) { erroEl.textContent = erroMsg(error); erroEl.classList.remove('hidden'); }
+}
+
+async function iniciarSessao(session) {
+  state.session = session;
+  if (!session) { mostrarLogin(); return; }
+  const { data: perfil, error } = await sb.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
+  if (error || !perfil || !perfil.ativo) {
+    await sb.auth.signOut();
+    mostrarLogin(error ? erroMsg(error) : 'Seu acesso ainda não foi liberado por um administrador.');
+    return;
+  }
+  state.perfil = perfil;
+  $('#user-email').textContent = perfil.nome || perfil.email;
+  $('#user-papel').textContent = perfil.papel;
+  $('#login').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  await carregarEventos();
+  rotear();
+}
+
+function mostrarLogin(msg) {
+  state.perfil = null;
+  $('#app').classList.add('hidden');
+  $('#login').classList.remove('hidden');
+  const erroEl = $('#login-erro');
+  erroEl.textContent = msg || '';
+  erroEl.classList.toggle('hidden', !msg);
+}
+
+// =====================================================================
+// Roteamento (hash)
+// =====================================================================
+const ROTAS = {
+  dashboard: { titulo: 'Dashboard', icone: 'dashboard', render: viewDashboard },
+  eventos:   { titulo: 'Eventos', icone: 'calendar', render: viewEventos },
+  marca:     { titulo: 'Configurações da marca', menu: 'Marca', icone: 'palette', render: viewMarca, admin: true },
+  usuarios:  { titulo: 'Usuários', icone: 'users', render: viewUsuarios, admin: true },
+};
+const MENU = [
+  { sec: 'Evento', itens: ['dashboard', 'eventos'] },
+  { sec: 'Configurações', itens: ['marca', 'usuarios'] },
+];
+
+function rotaAtual() {
+  const [nome, ...params] = location.hash.replace(/^#\/?/, '').split('/');
+  return { nome: ROTAS[nome] ? nome : 'dashboard', params };
+}
+
+function renderMenu(ativa) {
+  $('#nav').innerHTML = MENU.map(({ sec, itens }) => {
+    const links = itens
+      .filter((k) => !ROTAS[k].admin || isAdmin())
+      .map((k) => `<a href="#/${k}" class="${k === ativa ? 'active' : ''}">${icon(ROTAS[k].icone)}${esc(ROTAS[k].menu || ROTAS[k].titulo)}</a>`)
+      .join('');
+    return links ? `<div class="sec">${esc(sec)}</div>${links}` : '';
+  }).join('');
+}
+
+async function rotear() {
+  if (!state.perfil) return;
+  let { nome, params } = rotaAtual();
+  if (ROTAS[nome].admin && !isAdmin()) { location.hash = '#/dashboard'; return; }
+  document.body.classList.remove('menu-open');
+  renderMenu(nome);
+  $('#page-title').textContent = ROTAS[nome].titulo;
+  $('#page-actions').innerHTML = '';
+  if (state.chart) { state.chart.destroy(); state.chart = null; }
+  aplicarMarca(state.marca); // desfaz pré-visualização de cor não salva
+  $('#view').onclick = $('#view').onchange = null;
+  $('#view').innerHTML = '<div class="empty">Carregando…</div>';
+  try {
+    await ROTAS[nome].render($('#view'), params);
+  } catch (err) {
+    console.error(err);
+    $('#view').innerHTML = `<div class="card"><div class="empty">Erro ao carregar: ${esc(erroMsg(err))}</div></div>`;
+  }
+}
+
+// =====================================================================
+// Eventos
+// =====================================================================
+async function carregarEventos() {
+  const { data, error } = await sb.from('eventos').select('*').order('data_inicio', { ascending: false });
+  if (error) throw error;
+  state.eventos = data;
+}
+
+const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+const slugify = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+async function viewEventos(el) {
+  await carregarEventos();
+  if (isAdmin()) {
+    $('#page-actions').innerHTML = `<button class="btn btn-primary" id="novo-evento">${icon('plus')}Novo evento</button>`;
+    $('#novo-evento').onclick = () => formEvento();
+  }
+  if (!state.eventos.length) {
+    el.innerHTML = `<div class="card"><div class="empty">Nenhum evento cadastrado.${isAdmin() ? ' Clique em <b>Novo evento</b> para começar.' : ''}</div></div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="card table-wrap"><table>
+      <thead><tr><th>Evento</th><th>Data</th><th>Cidade</th><th>Local</th><th>Status</th><th></th></tr></thead>
+      <tbody>${state.eventos.map((ev) => `
+        <tr>
+          <td><b>${esc(ev.nome)}</b><div class="hint">/${esc(ev.slug)}</div></td>
+          <td>${fmtData(ev.data_inicio)}${ev.data_fim && ev.data_fim !== ev.data_inicio ? ' – ' + fmtData(ev.data_fim) : ''}</td>
+          <td>${esc(ev.cidade)}${ev.uf ? ' / ' + esc(ev.uf) : ''}</td>
+          <td>${esc(ev.local)}</td>
+          <td>${statusEvento(ev)}</td>
+          <td class="actions">
+            <a class="btn btn-sm" href="#/dashboard/${ev.id}">${icon('chart')}Dashboard</a>
+            ${isAdmin() ? `
+              <button class="btn btn-sm btn-icon" data-edit="${ev.id}" title="Editar">${icon('edit')}</button>
+              <button class="btn btn-sm btn-icon btn-danger" data-del="${ev.id}" title="Excluir">${icon('trash')}</button>` : ''}
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>`;
+  el.onclick = async (e) => {
+    const edit = e.target.closest('[data-edit]');
+    const del = e.target.closest('[data-del]');
+    if (edit) formEvento(state.eventos.find((x) => x.id === edit.dataset.edit));
+    if (del) excluirEvento(state.eventos.find((x) => x.id === del.dataset.del));
+  };
+}
+
+function statusEvento(ev) {
+  const hoje = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD local
+  const fim = ev.data_fim || ev.data_inicio;
+  if (fim < hoje) return '<span class="badge">Encerrado</span>';
+  if (ev.data_inicio <= hoje) return '<span class="badge ok">Acontecendo</span>';
+  return '<span class="badge prim">Próximo</span>';
+}
+
+function formEvento(ev) {
+  const v = ev || {};
+  const form = modal({
+    titulo: ev ? 'Editar evento' : 'Novo evento',
+    corpo: `
+      <div class="field"><label>Nome *</label><input name="nome" required maxlength="160" value="${esc(v.nome)}"></div>
+      <div class="field"><label>Slug (URL pública) *</label><input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value="${esc(v.slug)}">
+        <div class="hint">Usado no endereço do site do evento (Fase 2). Só letras minúsculas, números e hífen.</div></div>
+      <div class="grid">
+        <div class="field"><label>Data de início *</label><input name="data_inicio" type="date" required value="${esc(v.data_inicio)}"></div>
+        <div class="field"><label>Data de término</label><input name="data_fim" type="date" value="${esc(v.data_fim)}"></div>
+      </div>
+      <div class="grid">
+        <div class="field"><label>Cidade</label><input name="cidade" maxlength="100" value="${esc(v.cidade)}"></div>
+        <div class="field"><label>UF</label><select name="uf"><option value=""></option>${UFS.map((u) => `<option ${u === v.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label>Local</label><input name="local" maxlength="160" value="${esc(v.local)}" placeholder="Ex.: Centro de Convenções"></div>`,
+    onSubmit: async (f) => {
+      const d = Object.fromEntries(new FormData(f));
+      d.data_fim = d.data_fim || null;
+      if (d.data_fim && d.data_fim < d.data_inicio) { toast('A data de término é anterior à de início.', true); return false; }
+      const q = ev ? sb.from('eventos').update(d).eq('id', ev.id) : sb.from('eventos').insert(d);
+      const { error } = await q;
+      if (error) throw error;
+      toast(ev ? 'Evento atualizado.' : 'Evento criado.');
+      rotear();
+    },
+  });
+  // Slug acompanha o nome enquanto o usuário não editá-lo à mão
+  const nome = form.elements.nome, slug = form.elements.slug;
+  let slugManual = !!ev;
+  slug.addEventListener('input', () => { slugManual = true; });
+  nome.addEventListener('input', () => { if (!slugManual) slug.value = slugify(nome.value); });
+}
+
+async function excluirEvento(ev) {
+  const ok = await confirmar('Excluir evento', `Excluir <b>${esc(ev.nome)}</b>? Patrocinadores e expositores do evento também serão removidos. Eventos com inscrições não podem ser excluídos.`);
+  if (!ok) return;
+  const { error } = await sb.from('eventos').delete().eq('id', ev.id);
+  if (error) { toast(erroMsg(error), true); return; }
+  try { if (localStorage.getItem('eventoAtual') === ev.id) localStorage.removeItem('eventoAtual'); } catch {}
+  toast('Evento excluído.');
+  rotear();
+}
+
+// =====================================================================
+// Dashboard
+// =====================================================================
+async function viewDashboard(el, [eventoParam]) {
+  if (!state.eventos.length) {
+    el.innerHTML = `<div class="card"><div class="empty">Nenhum evento cadastrado ainda. <a href="#/eventos">Ir para Eventos</a></div></div>`;
+    return;
+  }
+  let salvo = null;
+  try { salvo = localStorage.getItem('eventoAtual'); } catch {}
+  const ev = state.eventos.find((e) => e.id === eventoParam)
+    || state.eventos.find((e) => e.id === salvo)
+    || proximoEvento();
+  try { localStorage.setItem('eventoAtual', ev.id); } catch {}
+
+  el.innerHTML = `
+    <div class="toolbar">
+      <select id="sel-evento" style="max-width:420px">
+        ${state.eventos.map((e) => `<option value="${e.id}" ${e.id === ev.id ? 'selected' : ''}>${esc(e.nome)} — ${fmtData(e.data_inicio)}</option>`).join('')}
+      </select>
+      <span class="hint" style="margin:0">${esc([ev.local, ev.cidade && ev.cidade + (ev.uf ? '/' + ev.uf : '')].filter(Boolean).join(' · '))}</span>
+    </div>
+    <div class="metrics" id="metricas"><div class="card"><div class="empty">Carregando…</div></div></div>
+    <div class="card"><div class="card-body">
+      <h3 class="card-title">Inscritos por dia</h3>
+      <div class="chart-wrap"><canvas id="grafico"></canvas></div>
+    </div></div>`;
+  $('#sel-evento').onchange = (e) => { location.hash = '#/dashboard/' + e.target.value; };
+
+  const { data, error } = await sb.rpc('dashboard_evento', { p_evento: ev.id });
+  if (error) throw error;
+  const naoPresentes = data.inscritos - data.presentes;
+  const pct = data.inscritos ? Math.round((data.presentes / data.inscritos) * 100) : 0;
+  const card = (ico, val, lbl, sub = '') => `
+    <div class="card metric"><div class="ico">${icon(ico)}</div>
+      <div><div class="val">${fmtNum(val)}</div><div class="lbl">${lbl}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>`;
+  $('#metricas').innerHTML =
+    card('users', data.inscritos, 'Inscritos') +
+    card('user-check', data.presentes, 'Presentes', `${pct}% de comparecimento`) +
+    card('user-x', naoPresentes, 'Não presentes') +
+    card('store', data.expositores, 'Expositores') +
+    card('award', data.patrocinadores, 'Patrocinadores');
+
+  desenharGrafico(preencherDias(data.por_dia));
+}
+
+// Evento mais próximo de hoje que ainda não acabou; senão o mais recente.
+function proximoEvento() {
+  const hoje = new Date().toLocaleDateString('sv-SE');
+  const futuros = state.eventos.filter((e) => (e.data_fim || e.data_inicio) >= hoje);
+  return futuros.length ? futuros[futuros.length - 1] : state.eventos[0];
+}
+
+// Completa os dias sem inscrição com zero, para o eixo X não pular datas.
+function preencherDias(porDia) {
+  if (!porDia.length) return [];
+  const mapa = new Map(porDia.map((d) => [d.dia, d.total]));
+  const out = [];
+  const d = new Date(porDia[0].dia + 'T12:00:00');
+  const fim = new Date(porDia[porDia.length - 1].dia + 'T12:00:00');
+  while (d <= fim) {
+    const k = d.toLocaleDateString('sv-SE');
+    out.push({ dia: k, total: mapa.get(k) || 0 });
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+function desenharGrafico(dias) {
+  const wrap = $('.chart-wrap');
+  if (!dias.length) { wrap.innerHTML = '<div class="empty">Nenhuma inscrição ainda.</div>'; wrap.style.height = 'auto'; return; }
+  const cor = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+  state.chart = new Chart($('#grafico'), {
+    type: 'bar',
+    data: {
+      labels: dias.map((d) => fmtData(d.dia).slice(0, 5)),
+      datasets: [{ label: 'Inscrições', data: dias.map((d) => d.total), backgroundColor: cor, borderRadius: 4, maxBarThickness: 36 }],
+    },
+    options: {
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { title: (it) => fmtData(dias[it[0].dataIndex].dia) } },
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eeeef3' } },
+      },
+    },
+  });
+}
+
+// =====================================================================
+// Marca
+// =====================================================================
+async function viewMarca(el) {
+  await carregarMarca();
+  const m = state.marca;
+  el.innerHTML = `
+    <form class="card" id="form-marca" style="max-width:760px"><div class="card-body">
+      <h3 class="card-title">Identidade</h3>
+      <div class="field"><label>Logo</label>
+        <div class="logo-box">
+          <div class="logo-preview" id="logo-preview">${m.logo_url ? `<img src="${esc(m.logo_url)}" alt="">` : 'Sem logo'}</div>
+          <div>
+            <label class="btn" style="margin:0">${icon('upload')}Enviar imagem<input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden></label>
+            ${m.logo_url ? `<button type="button" class="btn btn-danger" id="logo-remover" style="margin-left:6px">Remover</button>` : ''}
+            <div class="hint">PNG, JPG, SVG ou WebP, até 2 MB. Prefira fundo transparente.</div>
+          </div>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="field"><label>Nome da plataforma *</label><input name="nome" required maxlength="80" value="${esc(m.nome)}"></div>
+        <div class="field"><label>Cor primária</label>
+          <div class="color-row">
+            <input type="color" id="cor-picker" value="${esc(m.cor_primaria || '#5b3fd1')}">
+            <input name="cor_primaria" id="cor-hex" pattern="#[0-9a-fA-F]{6}" required value="${esc(m.cor_primaria || '#5b3fd1')}">
+          </div>
+        </div>
+      </div>
+      <div class="field"><label>E-mail de contato</label><input name="email_contato" type="email" value="${esc(m.email_contato)}"></div>
+
+      <h3 class="card-title" style="margin-top:8px">Redes sociais</h3>
+      <div class="grid">
+        ${['site', 'instagram', 'facebook', 'linkedin', 'youtube'].map((k) => `
+          <div class="field"><label style="text-transform:capitalize">${k}</label>
+            <input name="${k}" type="url" placeholder="https://" value="${esc(m[k])}"></div>`).join('')}
+      </div>
+      <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" type="submit">Salvar</button></div>
+    </div></form>`;
+
+  const form = $('#form-marca');
+  let logoUrl = m.logo_url || null;
+  const picker = $('#cor-picker'), hex = $('#cor-hex');
+  // Pré-visualização ao vivo da cor
+  picker.oninput = () => { hex.value = picker.value; aplicarMarca({ ...state.marca, cor_primaria: picker.value, logo_url: logoUrl }); };
+  hex.oninput = () => { if (/^#[0-9a-f]{6}$/i.test(hex.value)) { picker.value = hex.value; aplicarMarca({ ...state.marca, cor_primaria: hex.value, logo_url: logoUrl }); } };
+
+  $('#logo-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { toast('Imagem maior que 2 MB.', true); return; }
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+    const path = `marca/logo-${Date.now()}.${ext}`;
+    const { error } = await sb.storage.from('publico').upload(path, file, { contentType: file.type, upsert: false });
+    if (error) { toast(erroMsg(error), true); return; }
+    logoUrl = sb.storage.from('publico').getPublicUrl(path).data.publicUrl;
+    $('#logo-preview').innerHTML = `<img src="${esc(logoUrl)}" alt="">`;
+    toast('Logo enviado. Clique em Salvar para aplicar.');
+  };
+  $('#logo-remover')?.addEventListener('click', () => { logoUrl = null; $('#logo-preview').textContent = 'Sem logo'; });
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!form.checkValidity()) { form.reportValidity(); return; }
+    const d = Object.fromEntries(new FormData(form));
+    for (const k of Object.keys(d)) if (d[k] === '') d[k] = null;
+    d.logo_url = logoUrl;
+    d.atualizado_em = new Date().toISOString();
+    const { error } = await sb.from('marca').update(d).eq('id', 1);
+    if (error) { toast(erroMsg(error), true); return; }
+    toast('Marca atualizada.');
+    await carregarMarca();
+  };
+}
+
+// =====================================================================
+// Usuários
+// =====================================================================
+async function viewUsuarios(el) {
+  $('#page-actions').innerHTML = `<button class="btn btn-primary" id="novo-usuario">${icon('plus')}Novo usuário</button>`;
+  $('#novo-usuario').onclick = formUsuario;
+  const { data, error } = await sb.from('perfis').select('*').order('criado_em');
+  if (error) throw error;
+  el.innerHTML = `
+    <div class="card table-wrap"><table>
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th></th></tr></thead>
+      <tbody>${data.map((u) => {
+        const eu = u.id === state.perfil.id;
+        return `<tr>
+          <td>${esc(u.nome) || '<span class="hint">—</span>'}${eu ? ' <span class="badge">você</span>' : ''}</td>
+          <td>${esc(u.email)}</td>
+          <td><select data-papel="${u.id}" ${eu ? 'disabled' : ''} style="width:auto">
+                <option value="operador" ${u.papel === 'operador' ? 'selected' : ''}>Operador</option>
+                <option value="admin" ${u.papel === 'admin' ? 'selected' : ''}>Admin</option>
+              </select></td>
+          <td>${u.ativo ? '<span class="badge ok">Ativo</span>' : '<span class="badge warn">Inativo</span>'}</td>
+          <td class="actions">${eu ? '' : `<button class="btn btn-sm" data-ativo="${u.id}" data-v="${!u.ativo}">${u.ativo ? 'Desativar' : 'Ativar'}</button>`}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    <p class="hint" style="margin-top:12px">Admin: acesso total. Operador: vê eventos e dashboard e edita inscrições (check-in), sem alterar eventos, marca ou usuários.</p>`;
+
+  el.onchange = async (e) => {
+    const sel = e.target.closest('[data-papel]');
+    if (!sel) return;
+    const { error } = await sb.from('perfis').update({ papel: sel.value }).eq('id', sel.dataset.papel);
+    if (error) { toast(erroMsg(error), true); rotear(); } else toast('Perfil atualizado.');
+  };
+  el.onclick = async (e) => {
+    const b = e.target.closest('[data-ativo]');
+    if (!b) return;
+    const { error } = await sb.from('perfis').update({ ativo: b.dataset.v === 'true' }).eq('id', b.dataset.ativo);
+    if (error) toast(erroMsg(error), true); else rotear();
+  };
+}
+
+function formUsuario() {
+  modal({
+    titulo: 'Novo usuário',
+    botao: 'Criar',
+    corpo: `
+      <div class="field"><label>Nome *</label><input name="nome" required maxlength="100"></div>
+      <div class="field"><label>E-mail *</label><input name="email" type="email" required></div>
+      <div class="field"><label>Senha inicial *</label><input name="senha" type="password" minlength="8" required autocomplete="new-password">
+        <div class="hint">Mínimo 8 caracteres. Repasse ao usuário por um canal seguro.</div></div>
+      <div class="field"><label>Perfil</label><select name="papel"><option value="operador">Operador</option><option value="admin">Admin</option></select></div>`,
+    onSubmit: async (f) => {
+      const d = Object.fromEntries(new FormData(f));
+      // Cliente separado sem persistir sessão: o signUp não derruba o login do admin.
+      const temp = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'signup-temp' },
+      });
+      const { data, error } = await temp.auth.signUp({ email: d.email.trim(), password: d.senha, options: { data: { nome: d.nome } } });
+      if (error) throw error;
+      // Com "confirm email" ligado e e-mail já existente, o Supabase devolve usuário sem identities
+      if (!data.user || !data.user.identities?.length) throw new Error('Este e-mail já está cadastrado.');
+      const { error: e2 } = await sb.from('perfis').update({ nome: d.nome, papel: d.papel, ativo: true }).eq('id', data.user.id);
+      if (e2) throw e2;
+      toast(data.session ? 'Usuário criado e ativo.' : 'Usuário criado. Ele precisa confirmar o e-mail antes do primeiro login.');
+      rotear();
+    },
+  });
+}
+
+// =====================================================================
+// Boot
+// =====================================================================
+$('#login-form').addEventListener('submit', entrar);
+$('#btn-sair').onclick = () => sb.auth.signOut();
+$('#menu-btn').onclick = () => document.body.classList.toggle('menu-open');
+document.addEventListener('click', (e) => {
+  if (document.body.classList.contains('menu-open') && !e.target.closest('.sidebar, #menu-btn')) document.body.classList.remove('menu-open');
+});
+window.addEventListener('hashchange', rotear);
+
+(async () => {
+  await carregarMarca();
+  sb.auth.onAuthStateChange((evt, session) => {
+    if (evt === 'SIGNED_OUT') { state.session = null; mostrarLogin(); return; }
+    if (evt === 'INITIAL_SESSION' && !session) { mostrarLogin(); return; }
+    // Só reage a troca real de usuário; TOKEN_REFRESHED e SIGNED_IN repetido não recarregam a tela.
+    if ((evt === 'INITIAL_SESSION' || evt === 'SIGNED_IN') && session && session.user.id !== state.session?.user.id) {
+      state.session = session;
+      // setTimeout: chamadas ao Supabase dentro do callback podem travar o cliente de auth
+      setTimeout(() => iniciarSessao(session), 0);
+    }
+  });
+})();
+</script>
+</body>
+</html>

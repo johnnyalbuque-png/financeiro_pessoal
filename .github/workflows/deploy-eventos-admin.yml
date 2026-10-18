@@ -1,0 +1,41 @@
+name: Deploy eventos-admin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'eventos-admin/**'
+      - '.github/workflows/deploy-eventos-admin.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-eventos-admin
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gerar config.js da instância
+        env:
+          SUPABASE_URL: ${{ secrets.EVENTOS_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EVENTOS_SUPABASE_ANON_KEY }}
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_ANON_KEY" || { echo "Secrets EVENTOS_SUPABASE_* ausentes"; exit 1; }
+          mkdir -p dist
+          cp eventos-admin/index.html dist/
+          printf 'window.APP_CONFIG = { SUPABASE_URL: "%s", SUPABASE_ANON_KEY: "%s" };\n' \
+            "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > dist/config.js
+
+      - name: Enviar para o servidor
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DO_HOST }}
+          username: ${{ secrets.DO_USER }}
+          key: ${{ secrets.DO_SSH_KEY }}
+          port: ${{ secrets.DO_PORT || 22 }}
+          source: 'dist/index.html,dist/config.js'
+          target: ${{ secrets.EVENTOS_DO_TARGET }}
+          strip_components: 1

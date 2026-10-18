@@ -6,3 +6,6 @@ dist/
 .vscode/
 *.local
 backend/dist/
+
+# eventos-admin: config por instância é gerado no deploy
+eventos-admin/config.js
